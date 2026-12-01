@@ -98,16 +98,22 @@ final class XPCClient {
 
     // MARK: - Public API
 
-    func ping() {
-        proxy(errorHandler: { [weak self] err in
+    func ping(completion: ((Bool) -> Void)? = nil) {
+        guard let p = proxy(errorHandler: { [weak self] err in
             Task { @MainActor [weak self] in
                 self?.connectionState = .failed("ping failed: \(err.localizedDescription)")
+                completion?(false)
             }
-        })?.ping { [weak self] pid, bundle in
+        }) else {
+            completion?(false)
+            return
+        }
+        p.ping { [weak self] pid, bundle in
             Task { @MainActor [weak self] in
                 self?.lastPingPid = pid
                 self?.lastPingBundle = bundle
                 self?.connectionState = .connected
+                completion?(true)
             }
         }
     }

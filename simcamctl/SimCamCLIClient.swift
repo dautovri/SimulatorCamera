@@ -98,7 +98,10 @@ final class SimCamCLIClient {
             }
             sem.signal()
         }
-        sem.wait()
+        if sem.wait(timeout: .now() + 5) == .timedOut {
+            FileHandle.standardError.write(Data("error: setSource timed out\n".utf8))
+            exit(2)
+        }
         conn.invalidate()
         exit(0)
     }
@@ -114,10 +117,6 @@ final class SimCamCLIClient {
         let sem = DispatchSemaphore(value: 0)
         let p = proxy(conn)
         p.setSource(SimCamSourceKind.qrCode.rawValue) { _ in
-            // CLI pushes a single frame; the extension will hold it until
-            // either source switches again or another push comes in. For a
-            // continuously-rendered QR (so the iOS Simulator sees a stream),
-            // run the container app instead.
             p.pushFrame(frame) { ok in
                 if ok {
                     print("QR pushed (\(payload.count) chars, \(frame.bgraData.count / 1024) KB)")
@@ -128,7 +127,10 @@ final class SimCamCLIClient {
                 sem.signal()
             }
         }
-        sem.wait()
+        if sem.wait(timeout: .now() + 5) == .timedOut {
+            FileHandle.standardError.write(Data("error: pushFrame timed out\n".utf8))
+            exit(2)
+        }
         conn.invalidate()
         exit(0)
     }
@@ -159,7 +161,10 @@ final class SimCamCLIClient {
                 sem.signal()
             }
         }
-        sem.wait()
+        if sem.wait(timeout: .now() + 5) == .timedOut {
+            FileHandle.standardError.write(Data("error: pushFrame timed out\n".utf8))
+            exit(2)
+        }
         conn.invalidate()
         exit(0)
     }

@@ -23,12 +23,21 @@
 		9F46B480FDD94B5D2359EB61 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34DBFC0A082BB7CE216717D6 /* main.swift */; };
 		A03B198646B946D161279AE4 /* ExtensionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7FE73205CB332230563010 /* ExtensionController.swift */; };
 		A17BFCC55A289A0EDBB17EFC /* XPCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D72AB264FCDBF6354E0DEFF /* XPCClient.swift */; };
+		B7D4DF4D9F8B0DF144F15BA1 /* simcamctl in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = FABB5CBC712CB80CE50B8C1E /* simcamctl */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C45434EC9AC1413E7A3F2336 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE77BA32C83D30E6F389FEC /* App.swift */; };
 		D3B54EFD8EC9634626E4351F /* MacCameraSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F36CFC13EBA8752E4B0A6C2 /* MacCameraSource.swift */; };
+		E45E3F90E97B2198C50EDDA7 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 81BFF36B5AED008D811B1637 /* AppIcon.icon */; };
 		F6D3FCD3CDF09C4E6AB84FB0 /* VideoFileSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197CD7BA6EB552D5C96D7431 /* VideoFileSource.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		732AC5C8964DE7C872CCE1DF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A826E33CF029E6C1E0413B49 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2F825DE5C87BFF9E79530A2A;
+			remoteInfo = simcamctl;
+		};
 		7D16D21985B82E71E2F01CF9 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A826E33CF029E6C1E0413B49 /* Project object */;
@@ -39,13 +48,24 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		4AACD8F0F143DE3CA8F7D170 /* Embed Dependencies */ = {
+		0B57033FD09FA6582F57FF37 /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = ../Library/SystemExtensions;
 			dstSubfolderSpec = 13;
 			files = (
 				79393074F69A438E4A0665DC /* SimulatorCameraExtension.systemextension in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4AACD8F0F143DE3CA8F7D170 /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				B7D4DF4D9F8B0DF144F15BA1 /* simcamctl in Embed Dependencies */,
 			);
 			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -64,6 +84,7 @@
 		5009C01A5443FF9242C25F78 /* SourceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceManager.swift; sourceTree = "<group>"; };
 		5543F1512AE6614C0DE4861D /* QRSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRSource.swift; sourceTree = "<group>"; };
 		79EB81F6F0FA26FC8C0D512B /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		81BFF36B5AED008D811B1637 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		9F7FE73205CB332230563010 /* ExtensionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionController.swift; sourceTree = "<group>"; };
 		D03F7F4D79D34E4247B516F4 /* XPCContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XPCContract.swift; sourceTree = "<group>"; };
 		DB54B2F9E37B302B163A2E80 /* SimulatorCamera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SimulatorCamera.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -92,6 +113,13 @@
 				15462DB146A441EE40220F7E /* XPCListener.swift */,
 			);
 			path = SimulatorCameraExtension;
+			sourceTree = "<group>";
+		};
+		40C09DB27957022FABC39EBF /* Assets */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Assets;
 			sourceTree = "<group>";
 		};
 		47C00AF28DD07896D781CE34 /* Shared */ = {
@@ -126,7 +154,9 @@
 		E1F89F8248179DAE48944641 /* SimulatorCamera */ = {
 			isa = PBXGroup;
 			children = (
+				40C09DB27957022FABC39EBF /* Assets */,
 				DCE77BA32C83D30E6F389FEC /* App.swift */,
+				81BFF36B5AED008D811B1637 /* AppIcon.icon */,
 				9F7FE73205CB332230563010 /* ExtensionController.swift */,
 				0C92C6072F6DEFA308054810 /* FrameSource.swift */,
 				EA6DB0DCE94EADD660FAB81A /* ImageSource.swift */,
@@ -182,12 +212,15 @@
 			buildConfigurationList = BBEB37D7F7DD731A68F7956A /* Build configuration list for PBXNativeTarget "SimulatorCamera" */;
 			buildPhases = (
 				1096B2376032B3F8640D7973 /* Sources */,
+				9A8AB188DEF97B96582F8BCF /* Resources */,
 				4AACD8F0F143DE3CA8F7D170 /* Embed Dependencies */,
+				0B57033FD09FA6582F57FF37 /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				8F2F5D5E894729086B418E7C /* PBXTargetDependency */,
+				D5B883B0CC2CF974F42EB17C /* PBXTargetDependency */,
 			);
 			name = SimulatorCamera;
 			packageProductDependencies = (
@@ -211,11 +244,9 @@
 					};
 					96BA321FA52FBFF181CDE181 = {
 						DevelopmentTeam = 27EZNUVV57;
-						ProvisioningStyle = Automatic;
 					};
 					F841A99D64919215BF4E65C1 = {
 						DevelopmentTeam = 27EZNUVV57;
-						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -239,6 +270,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9A8AB188DEF97B96582F8BCF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E45E3F90E97B2198C50EDDA7 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		1096B2376032B3F8640D7973 /* Sources */ = {
@@ -287,6 +329,11 @@
 			isa = PBXTargetDependency;
 			target = 96BA321FA52FBFF181CDE181 /* SimulatorCameraExtension */;
 			targetProxy = 7D16D21985B82E71E2F01CF9 /* PBXContainerItemProxy */;
+		};
+		D5B883B0CC2CF974F42EB17C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2F825DE5C87BFF9E79530A2A /* simcamctl */;
+			targetProxy = 732AC5C8964DE7C872CCE1DF /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -486,7 +533,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = SimulatorCameraExtension/SimulatorCameraExtension.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -496,7 +544,8 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.dautov.SimulatorCamera.Extension;
-				PRODUCT_NAME = SimulatorCameraExtension;
+				PRODUCT_NAME = com.dautov.SimulatorCamera.Extension;
+				PROVISIONING_PROFILE_SPECIFIER = "SimCamExt-MAS";
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 			};
@@ -507,7 +556,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = SimulatorCamera/SimulatorCamera.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -518,6 +568,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.dautov.SimulatorCamera;
 				PRODUCT_NAME = SimulatorCamera;
+				PROVISIONING_PROFILE_SPECIFIER = "SimCamHost-MAS";
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -536,7 +587,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.dautov.SimulatorCamera.Extension;
-				PRODUCT_NAME = SimulatorCameraExtension;
+				PRODUCT_NAME = com.dautov.SimulatorCamera.Extension;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 			};

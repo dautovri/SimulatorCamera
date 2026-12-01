@@ -27,6 +27,9 @@ struct MainView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .top)
         }
+        .onAppear {
+            runDiagnostics()
+        }
     }
 
     // MARK: - Header
@@ -333,6 +336,12 @@ struct MainView: View {
 
     private func runDiagnostics() {
         xpc.connect()
-        xpc.ping()
+        xpc.ping { success in
+            if success {
+                extensionController.markActive()
+            } else {
+                extensionController.markInactive()
+            }
+        }
     }
 }

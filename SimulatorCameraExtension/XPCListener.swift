@@ -31,6 +31,7 @@ final class XPCListener: NSObject, NSXPCListenerDelegate {
     var currentSourceKind: SimCamSourceKind = .testPattern
     var lastFrameTimestamp: Double = 0
     var isStreamRunning: Bool = false
+    var connectedClientCount: Int = 0
 
     /// Hook the provider calls when source switches; lets the device-source
     /// know to stop generating its built-in test pattern when XPC takes over.
@@ -139,7 +140,7 @@ final class XPCListener: NSObject, NSXPCListenerDelegate {
             }
             reply(SimCamStatus(
                 activeSourceKind: listener.currentSourceKind,
-                connectedClientCount: 0,  // populated by streamSource client list
+                connectedClientCount: listener.connectedClientCount,
                 lastFrameTimestampSeconds: listener.lastFrameTimestamp,
                 isStreamRunning: listener.isStreamRunning
             ))

@@ -13,7 +13,7 @@ import SwiftUI
 @main
 struct SimulatorCameraApp: App {
     @State private var extensionController = ExtensionController()
-    @State private var xpcClient = XPCClient()
+    @State private var xpcClient: XPCClient
     @State private var sourceManager: SourceManager
 
     init() {

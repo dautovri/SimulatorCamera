@@ -43,39 +43,8 @@ final class ExtensionController: NSObject {
 
     func activate() {
         state = .activating
-        // DIAGNOSTIC: dump what THIS process sees as Bundle.main + the extension
-        // bundle the framework should match. Write to /tmp file so we can read
-        // from terminal regardless of os_log filtering quirks.
-        let mainURL = Bundle.main.bundleURL
-        var diag = "=== Activation diagnostic ===\n"
-        diag += "Bundle.main: \(mainURL.path)\n"
-        let extDir = mainURL.appendingPathComponent("Contents/Library/SystemExtensions")
-        diag += "Looking in: \(extDir.path)\n"
-        diag += "Looking for identifier: \(extensionBundleIdentifier)\n"
-        let exts = (try? FileManager.default.contentsOfDirectory(at: extDir, includingPropertiesForKeys: nil)) ?? []
-        diag += "Extensions dir items: \(exts.count)\n"
-        for url in exts {
-            diag += "  - \(url.lastPathComponent)\n"
-            if let b = Bundle(url: url) {
-                diag += "    bundleId=\(b.bundleIdentifier ?? "<nil>")\n"
-                diag += "    isLoaded=\(b.isLoaded)\n"
-                diag += "    matches=\(b.bundleIdentifier == extensionBundleIdentifier)\n"
-            } else {
-                diag += "    Bundle(url:) returned nil!\n"
-            }
-        }
-        diag += "=== end diagnostic ===\n"
-        log.info("\(diag, privacy: .public)")
-        // App is sandboxed → can't write to /tmp. Use NSTemporaryDirectory()
-        // (per-container temp). Also dump to NSHomeDirectory()/Library/Logs/
-        // which sandboxed apps can write.
-        let containerTmp = NSTemporaryDirectory().appending("simcam-activate-diag.txt")
-        let logsDir = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/SimulatorCamera")
-        try? FileManager.default.createDirectory(atPath: logsDir, withIntermediateDirectories: true)
-        let logFile = (logsDir as NSString).appendingPathComponent("activate-diag.txt")
-        try? diag.write(toFile: containerTmp, atomically: true, encoding: .utf8)
-        try? diag.write(toFile: logFile, atomically: true, encoding: .utf8)
-        lastMessage = "Diag at: \(containerTmp)\nAlso: \(logFile)"
+        lastMessage = "Requesting activation…"
+        log.info("activating extension \(extensionBundleIdentifier, privacy: .public)")
 
         let request = OSSystemExtensionRequest.activationRequest(
             forExtensionWithIdentifier: extensionBundleIdentifier,
@@ -84,6 +53,18 @@ final class ExtensionController: NSObject {
         request.delegate = self
         OSSystemExtensionManager.shared.submitRequest(request)
         log.info("submitted activation request for \(extensionBundleIdentifier, privacy: .public)")
+    }
+
+    func markActive() {
+        self.state = .active
+        self.lastMessage = "Extension is active and responding."
+    }
+
+    func markInactive() {
+        if self.state == .active || self.state == .unknown {
+            self.state = .inactive
+            self.lastMessage = "Extension is not responding."
+        }
     }
 
     func deactivate() {
@@ -138,10 +119,46 @@ extension ExtensionController: OSSystemExtensionRequestDelegate {
     }
 
     nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        let nsErr = error as NSError
+        // Dump the REAL error code + userInfo to a file so we can see what
+        // the framework actually returns vs. its misleading localized message.
+        // OSSystemExtensionErrorDomain has these codes:
+        //  1 OSSystemExtensionErrorUnknown
+        //  2 OSSystemExtensionErrorMissingEntitlement
+        //  3 OSSystemExtensionErrorUnsupportedParentBundleLocation
+        //  4 OSSystemExtensionErrorExtensionNotFound
+        //  5 OSSystemExtensionErrorExtensionMissingIdentifier
+        //  6 OSSystemExtensionErrorDuplicateExtensionIdentifer
+        //  7 OSSystemExtensionErrorUnknownExtensionCategory
+        //  8 OSSystemExtensionErrorCodeSignatureInvalid
+        //  9 OSSystemExtensionErrorValidationFailed
+        // 10 OSSystemExtensionErrorForbiddenBySystemPolicy
+        // 11 OSSystemExtensionErrorRequestCanceled
+        // 12 OSSystemExtensionErrorRequestSuperseded
+        // 13 OSSystemExtensionErrorAuthorizationRequired
+        var dump = "=== didFailWithError ===\n"
+        dump += "Domain: \(nsErr.domain)\n"
+        dump += "Code:   \(nsErr.code)\n"
+        dump += "Description: \(nsErr.localizedDescription)\n"
+        dump += "FailureReason: \(nsErr.localizedFailureReason ?? "(nil)")\n"
+        dump += "RecoverySuggestion: \(nsErr.localizedRecoverySuggestion ?? "(nil)")\n"
+        for (k, v) in nsErr.userInfo {
+            dump += "  userInfo[\(k)] = \(v)\n"
+        }
+        if let underlying = nsErr.userInfo[NSUnderlyingErrorKey] as? NSError {
+            dump += "Underlying: \(underlying.domain) code=\(underlying.code)\n"
+            dump += "  desc: \(underlying.localizedDescription)\n"
+            for (k, v) in underlying.userInfo {
+                dump += "  underlying.userInfo[\(k)] = \(v)\n"
+            }
+        }
+        dump += "=== end didFailWithError ===\n"
+        let logFile = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/SimulatorCamera/activate-error.txt")
+        try? dump.write(toFile: logFile, atomically: true, encoding: .utf8)
         Task { @MainActor in
             self.state = .error(error.localizedDescription)
-            self.lastMessage = "Activation failed: \(error.localizedDescription)"
-            self.log.error("activation failed: \(error.localizedDescription, privacy: .public)")
+            self.lastMessage = "Activation failed (code \(nsErr.code)): \(error.localizedDescription)\nFull error logged to \(logFile)"
+            self.log.error("activation failed: domain=\(nsErr.domain, privacy: .public) code=\(nsErr.code, privacy: .public) desc=\(nsErr.localizedDescription, privacy: .public)")
         }
     }
 }

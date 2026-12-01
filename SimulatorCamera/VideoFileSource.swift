@@ -44,6 +44,9 @@ final class VideoFileSource: FrameSource {
     private func runLoop() async {
         var loopCount = 0
         var loopOffset: Double = 0
+        var rotationPool: CVPixelBufferPool?
+        var poolWidth = 0
+        var poolHeight = 0
 
         while !Task.isCancelled {
             do {
@@ -87,7 +90,20 @@ final class VideoFileSource: FrameSource {
                 let displayWidth = needsRotation ? Int(abs(naturalSize.height)) : Int(naturalSize.width)
                 let displayHeight = needsRotation ? Int(abs(naturalSize.width)) : Int(naturalSize.height)
 
+                if needsRotation && (rotationPool == nil || poolWidth != displayWidth || poolHeight != displayHeight) {
+                    poolWidth = displayWidth
+                    poolHeight = displayHeight
+                    let poolAttrs: NSDictionary = [
+                        kCVPixelBufferWidthKey: displayWidth,
+                        kCVPixelBufferHeightKey: displayHeight,
+                        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                        kCVPixelBufferIOSurfacePropertiesKey: [:] as NSDictionary,
+                    ]
+                    CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, poolAttrs, &rotationPool)
+                }
+
                 let context = CIContext(options: [.cacheIntermediates: false])
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
                 var lastPTS: Double = 0
 
                 while !Task.isCancelled, reader.status == .reading {
@@ -99,20 +115,36 @@ final class VideoFileSource: FrameSource {
                     lastPTS = pts
                     let absoluteTimestamp = loopOffset + pts
 
-                    // Apply rotation if needed.
+                    // Apply rotation if needed with coordinate origin normalization.
                     let outputBuffer: CVPixelBuffer
                     if needsRotation {
                         let oriented = CIImage(cvPixelBuffer: pb).transformed(by: xform)
-                        var dst: CVPixelBuffer?
-                        let attrs: [CFString: Any] = [
-                            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
-                        ]
-                        CVPixelBufferCreate(
-                            kCFAllocatorDefault, displayWidth, displayHeight,
-                            kCVPixelFormatType_32BGRA, attrs as CFDictionary, &dst
+                        let originOffset = CGAffineTransform(
+                            translationX: -oriented.extent.origin.x,
+                            y: -oriented.extent.origin.y
                         )
+                        let normalized = oriented.transformed(by: originOffset)
+
+                        var dst: CVPixelBuffer?
+                        if let pool = rotationPool {
+                            CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &dst)
+                        }
+                        if dst == nil {
+                            let attrs: [CFString: Any] = [
+                                kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+                            ]
+                            CVPixelBufferCreate(
+                                kCFAllocatorDefault, displayWidth, displayHeight,
+                                kCVPixelFormatType_32BGRA, attrs as CFDictionary, &dst
+                            )
+                        }
                         guard let rotated = dst else { continue }
-                        context.render(oriented, to: rotated)
+                        context.render(
+                            normalized,
+                            to: rotated,
+                            bounds: CGRect(x: 0, y: 0, width: displayWidth, height: displayHeight),
+                            colorSpace: colorSpace
+                        )
                         outputBuffer = rotated
                     } else {
                         outputBuffer = pb

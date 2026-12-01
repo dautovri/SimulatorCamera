@@ -82,7 +82,10 @@ final class MacCameraSource: NSObject, FrameSource, AVCaptureVideoDataOutputSamp
 
     func stop() {
         guard session.isRunning else { return }
-        session.stopRunning()
+        let s = session
+        DispatchQueue.global(qos: .userInitiated).async {
+            s.stopRunning()
+        }
         log.info("Mac camera capture stopped")
     }
 

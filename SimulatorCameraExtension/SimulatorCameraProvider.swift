@@ -3,12 +3,9 @@
 //  SimulatorCameraExtension
 //
 //  CMIOExtensionProvider + DeviceSource + StreamSource for the
-//  "SimulatorCamera Virtual" camera. v1.0.0 Phase 1 ships a scrolling
-//  white-stripe test pattern (adapted from Apple's Camera Extension
-//  template) at 1920x1080 / 60fps to prove the pipeline works.
-//
-//  v1.1+ replaces the test pattern with XPC-pushed frames from the
-//  container app's Mac camera capture.
+//  "SimulatorCamera Virtual" camera. Emits frames at 1280x720 / 30fps
+//  (with 1080p stream format option) to standard AVFoundation clients
+//  such as the iOS Simulator.
 //
 
 import Foundation
@@ -17,7 +14,7 @@ import IOKit.audio
 import os.log
 
 private let kWhiteStripeHeight: Int = 10
-private let kFrameRate: Int = 60
+private let kFrameRate: Int = 30
 
 // Stable UUIDs so System Profiler / AVCaptureDevice see the same device
 // across launches. Generated once with `uuidgen`.
@@ -48,14 +45,20 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
     private var _whiteStripeStartRow: UInt32 = 0
     private var _whiteStripeIsAscending: Bool = false
 
-    /// Active source kind. testPattern = local timer emission. Anything else
-    /// = container is pushing frames via XPC, the timer no-ops.
+    /// State lock protecting streaming counter, active source, cached frames, and pools.
+    private let _lock = NSLock()
     private var _activeSource: SimCamSourceKind = .testPattern
-    private let _sourceLock = NSLock()
+
+    private var _lastInjectedPixelBuffer: CVPixelBuffer?
+    private var _lastInjectedFormatDescription: CMFormatDescription?
+    private var _injectedBufferPool: CVPixelBufferPool?
+    private var _injectedPoolWidth: Int = 0
+    private var _injectedPoolHeight: Int = 0
+    private var _injectedAuxAttributes: NSDictionary!
 
     var activeSource: SimCamSourceKind {
-        get { _sourceLock.lock(); defer { _sourceLock.unlock() }; return _activeSource }
-        set { _sourceLock.lock(); _activeSource = newValue; _sourceLock.unlock() }
+        get { _lock.lock(); defer { _lock.unlock() }; return _activeSource }
+        set { _lock.lock(); _activeSource = newValue; _lock.unlock() }
     }
 
     init(localizedName: String) {
@@ -68,7 +71,7 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
             source: self
         )
 
-        let dims = CMVideoDimensions(width: 1920, height: 1080)
+        let dims = CMVideoDimensions(width: 1280, height: 720)
         CMVideoFormatDescriptionCreate(
             allocator: kCFAllocatorDefault,
             codecType: kCVPixelFormatType_32BGRA,
@@ -93,6 +96,7 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
             validFrameDurations: nil
         )
         _bufferAuxAttributes = [kCVPixelBufferPoolAllocationThresholdKey: 5]
+        _injectedAuxAttributes = [kCVPixelBufferPoolAllocationThresholdKey: 5]
 
         _streamSource = SimulatorCameraStreamSource(
             localizedName: "SimulatorCamera.Video",
@@ -127,34 +131,67 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
     }
 
     func startStreaming() {
-        guard let _ = _bufferPool else { return }
+        _lock.lock()
         _streamingCounter += 1
+        let shouldStartTimer = (_streamingCounter == 1)
+        _lock.unlock()
+
+        Task { @MainActor in
+            XPCListener.shared.isStreamRunning = true
+        }
+
+        guard shouldStartTimer else { return }
 
         _timer = DispatchSource.makeTimerSource(flags: .strict, queue: _timerQueue)
         _timer!.schedule(deadline: .now(), repeating: 1.0 / Double(kFrameRate), leeway: .seconds(0))
 
         _timer!.setEventHandler { [weak self] in
             guard let self else { return }
-            // Test pattern timer no-ops when an external source (Mac camera,
-            // video, image, QR) is pushing frames over XPC. The XPC-pushed
-            // frames take their own path through injectFrame.
-            if self.activeSource == .testPattern {
-                self.emitTestPatternFrame()
-            }
+            self.tick()
         }
         _timer!.setCancelHandler { }
         _timer!.resume()
     }
 
     func stopStreaming() {
+        _lock.lock()
+        var shouldStopTimer = false
         if _streamingCounter > 1 {
             _streamingCounter -= 1
         } else {
             _streamingCounter = 0
+            shouldStopTimer = true
             if let timer = _timer {
                 timer.cancel()
                 _timer = nil
             }
+        }
+        _lock.unlock()
+
+        if shouldStopTimer {
+            Task { @MainActor in
+                XPCListener.shared.isStreamRunning = false
+            }
+        }
+    }
+
+    private func tick() {
+        _lock.lock()
+        let source = _activeSource
+        let cachedBuffer = _lastInjectedPixelBuffer
+        let cachedFmt = _lastInjectedFormatDescription
+        let isStreaming = _streamingCounter > 0
+        _lock.unlock()
+
+        guard isStreaming else { return }
+
+        if source == .testPattern {
+            emitTestPatternFrame()
+        } else if let cachedBuffer, let cachedFmt {
+            emitPixelBuffer(cachedBuffer, formatDescription: cachedFmt)
+        } else {
+            // No external frame received yet — emit test pattern fallback so stream never stalls.
+            emitTestPatternFrame()
         }
     }
 
@@ -206,7 +243,8 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
 
         var sbuf: CMSampleBuffer!
         var timingInfo = CMSampleTimingInfo()
-        timingInfo.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock())
+        timingInfo.presentationTimeStamp = now
+        timingInfo.duration = CMTime(value: 1, timescale: Int32(kFrameRate))
         err = CMSampleBufferCreateForImageBuffer(
             allocator: kCFAllocatorDefault,
             imageBuffer: pixelBuffer,
@@ -217,41 +255,93 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
             sampleTiming: &timingInfo,
             sampleBufferOut: &sbuf
         )
-        if err == 0 {
+        if err == 0, let sbuf {
             _streamSource.stream.send(
                 sbuf,
                 discontinuity: [],
-                hostTimeInNanoseconds: UInt64(timingInfo.presentationTimeStamp.seconds * Double(NSEC_PER_SEC))
+                hostTimeInNanoseconds: UInt64(now.seconds * Double(NSEC_PER_SEC))
             )
         }
-        os_log(.debug, "video frame ts=\(timingInfo.presentationTimeStamp.seconds) now=\(now.seconds) err=\(err)")
     }
 
-    /// Inject a frame pushed from the container app over XPC. BGRA bytes →
+    private func emitPixelBuffer(_ pixelBuffer: CVPixelBuffer, formatDescription: CMFormatDescription) {
+        var sbuf: CMSampleBuffer!
+        var timingInfo = CMSampleTimingInfo()
+        let now = CMClockGetTime(CMClockGetHostTimeClock())
+        timingInfo.presentationTimeStamp = now
+        timingInfo.duration = CMTime(value: 1, timescale: Int32(kFrameRate))
+        let err = CMSampleBufferCreateForImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: pixelBuffer,
+            dataReady: true,
+            makeDataReadyCallback: nil,
+            refcon: nil,
+            formatDescription: formatDescription,
+            sampleTiming: &timingInfo,
+            sampleBufferOut: &sbuf
+        )
+        if err == 0, let sbuf {
+            _streamSource.stream.send(
+                sbuf,
+                discontinuity: [],
+                hostTimeInNanoseconds: UInt64(now.seconds * Double(NSEC_PER_SEC))
+            )
+        }
+    }
+
+    /// Inject a frame pushed from the container app or CLI over XPC. BGRA bytes →
     /// CVPixelBuffer → CMSampleBuffer → CMIOExtensionStream.send.
-    /// Called from XPC reply handlers (off the timer queue).
+    /// Caches the frame so future ticks re-emit the frame even if the source pauses.
     func injectFrame(_ frame: SimCamFrame) {
-        // Only inject when streaming is actually active. Otherwise we waste work.
-        guard _streamingCounter > 0 else { return }
         guard frame.pixelFormat == kCVPixelFormatType_32BGRA else {
             os_log(.error, "injectFrame: unsupported pixel format \(frame.pixelFormat)")
             return
         }
 
+        _lock.lock()
+
+        // Maintain or recreate pixel buffer pool if dimensions changed.
+        if _injectedBufferPool == nil || _injectedPoolWidth != frame.width || _injectedPoolHeight != frame.height {
+            _injectedPoolWidth = frame.width
+            _injectedPoolHeight = frame.height
+            let pixelBufferAttributes: NSDictionary = [
+                kCVPixelBufferWidthKey: frame.width,
+                kCVPixelBufferHeightKey: frame.height,
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferIOSurfacePropertiesKey: [:] as NSDictionary,
+            ]
+            var pool: CVPixelBufferPool?
+            CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, pixelBufferAttributes, &pool)
+            _injectedBufferPool = pool
+        }
+
         var pixelBuffer: CVPixelBuffer?
-        let attrs: [CFString: Any] = [
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
-        ]
-        let createStatus = CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            frame.width,
-            frame.height,
-            frame.pixelFormat,
-            attrs as CFDictionary,
-            &pixelBuffer
-        )
-        guard createStatus == kCVReturnSuccess, let pb = pixelBuffer else {
-            os_log(.error, "injectFrame: CVPixelBufferCreate failed status=\(createStatus)")
+        if let pool = _injectedBufferPool {
+            CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(
+                kCFAllocatorDefault,
+                pool,
+                _injectedAuxAttributes,
+                &pixelBuffer
+            )
+        }
+
+        if pixelBuffer == nil {
+            let attrs: [CFString: Any] = [
+                kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+            ]
+            CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                frame.width,
+                frame.height,
+                frame.pixelFormat,
+                attrs as CFDictionary,
+                &pixelBuffer
+            )
+        }
+
+        guard let pb = pixelBuffer else {
+            _lock.unlock()
+            os_log(.error, "injectFrame: failed to obtain pixel buffer")
             return
         }
 
@@ -263,7 +353,6 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
                 if destRowBytes == frame.bytesPerRow {
                     memcpy(dest, src, frame.bytesPerRow * frame.height)
                 } else {
-                    // Different alignment: copy row by row.
                     let copyBytes = min(destRowBytes, frame.bytesPerRow)
                     for row in 0..<frame.height {
                         memcpy(
@@ -277,31 +366,25 @@ final class SimulatorCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
         }
         CVPixelBufferUnlockBaseAddress(pb, [])
 
-        // Build a CMSampleBuffer matching our advertised format.
-        var sampleBuffer: CMSampleBuffer!
-        var timing = CMSampleTimingInfo()
-        timing.presentationTimeStamp = CMTime(
-            seconds: frame.timestampSeconds,
-            preferredTimescale: 1_000_000_000
-        )
-        let cmStatus = CMSampleBufferCreateForImageBuffer(
+        var injectedFormat: CMFormatDescription?
+        let fmtStatus = CMVideoFormatDescriptionCreateForImageBuffer(
             allocator: kCFAllocatorDefault,
             imageBuffer: pb,
-            dataReady: true,
-            makeDataReadyCallback: nil,
-            refcon: nil,
-            formatDescription: _videoDescription,
-            sampleTiming: &timing,
-            sampleBufferOut: &sampleBuffer
+            formatDescriptionOut: &injectedFormat
         )
-        if cmStatus == 0, let sb = sampleBuffer {
-            _streamSource.stream.send(
-                sb,
-                discontinuity: [],
-                hostTimeInNanoseconds: UInt64(frame.timestampSeconds * Double(NSEC_PER_SEC))
-            )
-        } else {
-            os_log(.error, "injectFrame: CMSampleBufferCreate failed status=\(cmStatus)")
+        guard fmtStatus == noErr, let injectedFormat else {
+            _lock.unlock()
+            os_log(.error, "injectFrame: format description create failed status=\(fmtStatus)")
+            return
+        }
+
+        _lastInjectedPixelBuffer = pb
+        _lastInjectedFormatDescription = injectedFormat
+        let isStreaming = _streamingCounter > 0
+        _lock.unlock()
+
+        if isStreaming {
+            emitPixelBuffer(pb, formatDescription: injectedFormat)
         }
     }
 }
@@ -362,7 +445,6 @@ final class SimulatorCameraStreamSource: NSObject, CMIOExtensionStreamSource {
     }
 
     func authorizedToStartStream(for client: CMIOExtensionClient) -> Bool {
-        // v1.0 trusts all clients. Future: gate on bundle ID for app-list whitelist.
         true
     }
 
@@ -388,6 +470,8 @@ final class SimulatorCameraProviderSource: NSObject, CMIOExtensionProviderSource
 
     private(set) var provider: CMIOExtensionProvider!
     private var deviceSource: SimulatorCameraDeviceSource!
+    private var connectedClients: Set<CMIOExtensionClient> = []
+    private let clientLock = NSLock()
 
     init(clientQueue: DispatchQueue?) {
         super.init()
@@ -400,10 +484,6 @@ final class SimulatorCameraProviderSource: NSObject, CMIOExtensionProviderSource
             fatalError("Failed to add device: \(error.localizedDescription)")
         }
 
-        // Start the XPC listener so the container app can push frames + switch
-        // sources. The listener wires its frame-receive hook to the device
-        // source's injectFrame method, and its source-switch hook to the
-        // device source's activeSource property.
         let dev = deviceSource!
         Task { @MainActor [weak dev] in
             let listener = XPCListener.shared
@@ -418,11 +498,23 @@ final class SimulatorCameraProviderSource: NSObject, CMIOExtensionProviderSource
     }
 
     func connect(to client: CMIOExtensionClient) throws {
-        // v1.0 no-op. Phase 2 will track connected clients for diagnostics.
+        clientLock.lock()
+        connectedClients.insert(client)
+        let count = connectedClients.count
+        clientLock.unlock()
+        Task { @MainActor in
+            XPCListener.shared.connectedClientCount = count
+        }
     }
 
     func disconnect(from client: CMIOExtensionClient) {
-        // v1.0 no-op.
+        clientLock.lock()
+        connectedClients.remove(client)
+        let count = connectedClients.count
+        clientLock.unlock()
+        Task { @MainActor in
+            XPCListener.shared.connectedClientCount = count
+        }
     }
 
     var availableProperties: Set<CMIOExtensionProperty> {

@@ -12,7 +12,12 @@
 import Foundation
 import CoreMedia
 
-public let kSimCamMachServiceName = "com.dautov.SimulatorCamera.Extension"
+/// Must match the extension's `CMIOExtensionMachServiceName` byte for byte.
+/// project.yml generates that key as `$(TeamIdentifierPrefix)com.dautov.SimulatorCamera.Extension`,
+/// and App Sandbox requires the team-ID prefix on any Mach service a sandboxed
+/// process registers or looks up — so the prefix belongs here too. Keep the
+/// team ID in sync with `DEVELOPMENT_TEAM` in project.yml.
+public let kSimCamMachServiceName = "27EZNUVV57.com.dautov.SimulatorCamera.Extension"
 
 /// What the container is currently sourcing frames from.
 @objc public enum SimCamSourceKind: Int, Sendable {

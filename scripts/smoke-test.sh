@@ -39,6 +39,13 @@ xcodebuild -project SimulatorCamera.xcodeproj \
     build | tail -5
 ok "Container app + extension build."
 
+xcodebuild -project SimulatorCamera.xcodeproj \
+    -scheme simcamctl \
+    -configuration Debug \
+    -derivedDataPath .build/mac \
+    build | tail -5
+ok "simcamctl build."
+
 say "systemextensionsctl list"
 if systemextensionsctl list | grep -q "com.dautov.SimulatorCamera.Extension"; then
     ok "Extension is registered with macOS."
