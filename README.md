@@ -35,7 +35,7 @@ virtual camera through standard `AVFoundation`. **Your existing
 ## Demo
 
 <p align="center">
-  <img src="assets/demo.gif" alt="An iOS Simulator scanner app receiving a test pattern, a QR code it decodes, and an image from SimulatorCamera" width="300">
+  <img src="assets/demo.gif" alt="An iOS Simulator scanner app receiving a test pattern, a QR code it decodes, and an image from SimulatorCamera" width="100%">
 </p>
 
 An ordinary scanner app in the iOS Simulator: `AVCaptureDevice` returns
